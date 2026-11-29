@@ -1,20 +1,9 @@
-import {
-  Controller,
-  Get,
-  Param,
-  Query,
-  UsePipes,
-  ValidationPipe,
-} from '@nestjs/common';
+import { Controller, Get, Param, Query, UsePipes, ValidationPipe } from '@nestjs/common';
 import { DashboardService } from './dashboard.service.js';
 import { SearchDto } from './dto/search-dashboard.dto.js';
 
 /** ชนิดข้อมูลที่ service คืนค่า (แก้ TS4053 โดยไม่ต้อง export interface ใน service) */
-type Res<K extends keyof DashboardService> = DashboardService[K] extends (
-  ...a: any[]
-) => Promise<infer R>
-  ? R
-  : never;
+type Res<K extends keyof DashboardService> = DashboardService[K] extends (...a: any[]) => Promise<infer R> ? R : never;
 
 @Controller('dashboard')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -27,6 +16,12 @@ export class DashboardController {
     return this.dashboardService.findFiscalYears();
   }
 
+  /** การ์ดภาพรวม: รวมทุกปีงบ ไม่มีเงื่อนไขปี/เดือน */
+  @Get('overview')
+  findOverview(): Promise<Res<'findOverview'>> {
+    return this.dashboardService.findOverview();
+  }
+
   /** KPI cards: ค่าตัวชี้วัดรวมตามปีงบ/เดือน */
   @Get('summary')
   findSummary(@Query() dto: SearchDto): Promise<Res<'findSummary'>> {
@@ -35,9 +30,7 @@ export class DashboardController {
 
   /** ค่าตัวชี้วัดรายเดือน (กราฟ) */
   @Get('MonthlyIndicator')
-  findMonthlyIndicator(
-    @Query() dto: SearchDto,
-  ): Promise<Res<'findMonthlyIndicator'>> {
+  findMonthlyIndicator(@Query() dto: SearchDto): Promise<Res<'findMonthlyIndicator'>> {
     return this.dashboardService.findMonthlyIndicator(dto);
   }
 
@@ -49,10 +42,7 @@ export class DashboardController {
 
   /** ตัวชี้วัดรายตัว เช่น /stroke-dashboard/indicator/1?financialYear=2569 */
   @Get('indicator/:code')
-  findIndicator(
-    @Param('code') code: string,
-    @Query() dto: SearchDto,
-  ): Promise<Res<'findIndicator'>> {
+  findIndicator(@Param('code') code: string, @Query() dto: SearchDto): Promise<Res<'findIndicator'>> {
     return this.dashboardService.findIndicator(code, dto);
   }
 }

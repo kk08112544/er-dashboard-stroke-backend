@@ -625,6 +625,16 @@ export class DashboardService implements OnModuleInit {
       value = this.sum(this.row(sheet, d.code), months);
     }
 
+    return this.toIndicatorValue(d, numerator, denominator, value);
+  }
+
+  /** ประกอบผลตัวชี้วัด + สถานะเทียบเป้า */
+  private toIndicatorValue(
+    d: IndicatorDef,
+    numerator: number | null,
+    denominator: number | null,
+    value: number | null,
+  ): IndicatorValue {
     let status: IndicatorValue['status'];
     if (value == null) status = 'no-data';
     else if (!d.target) status = 'no-target';
@@ -773,6 +783,59 @@ export class DashboardService implements OnModuleInit {
       })),
       warnings: y.warnings,
     }));
+  }
+
+  /**
+   * ภาพรวมทั้งหมด สำหรับการ์ดด้านบน — ไม่มีเงื่อนไข (ไม่กรองปีงบ / เดือน)
+   * รวมทุกชีตปีงบที่มีข้อมูล: ตัวตั้ง/ตัวหารรวมกันก่อนแล้วค่อยคิดร้อยละ
+   */
+  async findOverview() {
+    const years = await this.getYearSheets();
+    const withData = years.filter((y) => y.months.some((m) => this.hasData(y, m)));
+
+    // รวมตัวชี้วัดตามรหัส (ใช้ชื่อ/เป้าจากปีล่าสุด)
+    const acc = new Map<
+      string,
+      { def: IndicatorDef; num: number | null; den: number | null; val: number | null }
+    >();
+    const add = (a: number | null, b: number | null) =>
+      a == null ? b : b == null ? a : a + b;
+
+    for (const y of withData) {
+      for (const d of y.indicators) {
+        const e = this.evaluate(y, d, y.months);
+        const cur = acc.get(d.code);
+        acc.set(d.code, {
+          def: d,
+          num: add(cur?.num ?? null, e.numerator),
+          den: add(cur?.den ?? null, e.denominator),
+          val: d.type === 'count' ? add(cur?.val ?? null, e.value) : null,
+        });
+      }
+    }
+
+    const indicators = [...acc.values()].map(({ def, num, den, val }) =>
+      this.toIndicatorValue(
+        def,
+        num,
+        den,
+        def.type === 'percent'
+          ? num == null || !den
+            ? null
+            : this.round2((num / den) * 100)
+          : val,
+      ),
+    );
+
+    return {
+      fiscalYears: withData.map((y) => y.fiscalYear),
+      monthsWithData: withData.reduce(
+        (n, y) => n + y.months.filter((m) => this.hasData(y, m)).length,
+        0,
+      ),
+      totalMonths: withData.reduce((n, y) => n + y.months.length, 0),
+      indicators,
+    };
   }
 
   /** KPI cards: ตัวชี้วัดทุกตัว รวมตามปีงบ / เดือนที่เลือก */
