@@ -10,6 +10,7 @@ import { google, sheets_v4 } from 'googleapis';
 import ExcelJS from 'exceljs'; // ESM: ต้องเป็น default import
 import { existsSync, promises as fs, statSync } from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SearchDto } from './dto/search-dashboard.dto.js';
 
 /* ════════════════════════════════════════════════
@@ -229,11 +230,21 @@ export class DashboardService implements OnModuleInit {
     }
 
     // ── แบบที่ 2: ไฟล์ Excel (EXCEL_FILE) ──
-    const excelFile = path.resolve(
-      this.configService.get<string>('EXCEL_FILE') ??
-        'data/source/stroke-2569.xlsx',
-    );
-    if (existsSync(excelFile)) {
+    const excelRel =
+      this.configService.get<string>('EXCEL_FILE')?.trim() ||
+      'data/source/stroke-2569.xlsx';
+    // หาไฟล์หลายที่: โฟลเดอร์ที่รันคำสั่ง และโฟลเดอร์โปรเจกต์ (นับจากตำแหน่งไฟล์นี้)
+    // จึงรันจากโฟลเดอร์ไหนก็เจอ รวมถึงบน Vercel
+    const here = path.dirname(fileURLToPath(import.meta.url)); // .../src|dist/dashboard
+    const candidates = [
+      ...new Set([
+        path.resolve(excelRel),
+        path.resolve(here, '../..', excelRel), // dist/dashboard → root
+        path.resolve(here, '../../..', excelRel), // dist/src/dashboard → root
+      ]),
+    ];
+    const excelFile = candidates.find((p) => existsSync(p));
+    if (excelFile) {
       this.excelFile = excelFile;
       this.source = 'excel';
       this.logger.log(`แหล่งข้อมูล: ไฟล์ Excel ${excelFile}`);
@@ -242,7 +253,7 @@ export class DashboardService implements OnModuleInit {
 
     this.logger.error(
       `ไม่มีแหล่งข้อมูล: ตั้งค่า CLIENT_EMAIL + PRIVATE_KEY + GOOGLE_SPREADSHEET_ID (Google Sheets) ` +
-        `หรือ EXCEL_FILE ให้ชี้ไฟล์ที่มีอยู่ (ตอนนี้หา ${excelFile} ไม่เจอ)`,
+        `หรือ EXCEL_FILE ให้ชี้ไฟล์ที่มีอยู่ (หาที่: ${candidates.join(' | ')})`,
     );
   }
 
