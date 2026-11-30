@@ -552,11 +552,14 @@ export class DashboardService implements OnModuleInit {
     const ctx = this.buildFiscalContext(dto);
 
     let sheet = years.find((y) => y.fiscalYear === ctx.fiscalYear);
-    if (!sheet && !dto.financialYear) {
+    // ไม่ระบุปี: ถ้าชีตปีปัจจุบันไม่มี หรือมีแต่ยังไม่กรอกจำนวนราย → ใช้ปีล่าสุดที่มีข้อมูล
+    const sheetEmpty = sheet && !sheet.months.some((m) => this.hasData(sheet!, m));
+    if ((!sheet || sheetEmpty) && !dto.financialYear) {
       sheet =
         [...years]
           .reverse()
           .find((y) => y.months.some((m) => this.hasData(y, m))) ??
+        sheet ??
         years[years.length - 1];
       if (sheet) ctx.fiscalYear = sheet.fiscalYear;
     }
